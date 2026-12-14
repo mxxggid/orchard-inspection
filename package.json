@@ -1,0 +1,8 @@
+{
+  "name": "orchard-inspection",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI 门店巡检管理系统 · 总部、督导与门店",
+  "engines": {"node": ">=24.0.0"},
+  "scripts": {"start":"node server.mjs","test":"node --test test/flow.mjs"}
+}
