@@ -50,6 +50,8 @@ async function sync(){
  state=v;({me,items,stores,supervisors,regions,owners,revision}=v);offset=v.now-Date.now()
  if(!selected||!items.some(x=>x.id===selected))selected=items[0]?.id
  if($('counter'))badge()
+ if($('aiStatus'))$('aiStatus').textContent=v.aiStatus
+ if($('probeStatus'))$('probeStatus').textContent=v.aiStatus
 }
 function badge(){$('counter').textContent=state.messages.filter(m=>!m.seen).length||''}
 async function poll(){
@@ -57,9 +59,16 @@ async function poll(){
  refreshing=true
  try{
    const p=await api('poll')
-   if(p.revision!==revision&&normal()){
+   if(p.revision!==revision&&modal.open&&$('watchGrade')&&opened){
+    const {id,s,item}=opened
     await sync()
-    if(normal()&&(page===0||role!=='admin'))render()
+    if(modal.open&&$('watchGrade')&&opened.id===id&&opened.s===s&&opened.item===item){
+      const r=rounds(getTask(id),s,item).at(-1)
+      if(r?.aiState!=='pending')inspect(id,s,item)
+    }
+   }else if(p.revision!==revision&&normal()){
+    await sync()
+    if(normal()&&(page===0||page===4||role!=='admin'))render()
    }
    if($('conn'))$('conn').textContent='数据同步中'
  }catch{if($('conn'))$('conn').textContent='正在重连'}
@@ -68,7 +77,7 @@ async function poll(){
 function nav(){return pages.map(([p,icon],i)=>'<button class="nav '+(page===i?'active':'')+'" onclick="go('+i+')">'+ic(icon)+p+'</button>').join('')}
 function shell(){
 $('app').innerHTML=`<div class="shell"><aside class="side">${brand.replace('<small>门店巡检','<small>'+roleName)}<div class="group">业务菜单</div><div id="nav"></div>
-<div class="bottom"><div class="sidecard"><h3>${e(me.name)}</h3><p>${state.ready?'已配置视觉模型':'未配置模型 · 人工验收'}</p><small id="conn">数据同步中</small></div><button class="nav" onclick="logout()">${ic('logout')}退出登录</button></div></aside>
+<div class="bottom"><div class="sidecard"><h3>${e(me.name)}</h3><p id="aiStatus">${e(state.aiStatus)}</p><small id="conn">数据同步中</small></div><button class="nav" onclick="logout()">${ic('logout')}退出登录</button></div></aside>
 <div><div class="top row"><div class="flex"><button class="mobile flat" aria-label="菜单" onclick="menu()">${ic('menu')}</button><span class="crumb sub">${roleName}　/　</span><b id="crumb"></b></div><div class="flex">
 <button class="flat" onclick="manual()">刷新</button><button class="flat" aria-label="站内消息" onclick="inbox()">${ic('bell')}<b id="counter"></b></button><div class="user flex"><div class="avatar">${e(me.name[0])}</div><span>${e(me.name)}<br><small>${e(me.login)}</small></span></div></div></div>
 <main id="content" class="content"></main><div id="dock"></div></div></div>`;badge()
@@ -91,7 +100,7 @@ async function inbox(){
  await api('read',{id:state.messages[0]?.id||0})
  state.messages.forEach(m=>m.seen=1);badge()
 }
-function openNotice(id){let m=state.messages.find(v=>v.id===id);if(m.item)inspect(m.task,m.store,m.item);else taskDetail(m.task)}
+function openNotice(id){let m=state.messages.find(v=>v.id===id);if(m.item!=null)inspect(m.task,m.store,m.item);else taskDetail(m.task)}
 function busy(button,fn){
  if(button.disabled)return
  let old=button.textContent;button.disabled=true;button.textContent='处理中…'

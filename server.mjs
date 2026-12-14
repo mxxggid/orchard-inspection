@@ -5,8 +5,12 @@ import { randomBytes,randomUUID,scryptSync,timingSafeEqual } from 'node:crypto'
 
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { parseEnv } from 'node:util'
 const root=fileURLToPath(new URL('.',import.meta.url))
-if(existsSync(join(root,'.env')))process.loadEnvFile(join(root,'.env'))
+const startup={...process.env}
+const envPath=join(root,'.env')
+if(existsSync(envPath))process.loadEnvFile(envPath)
+const readSettings=()=>({...existsSync(envPath)?parseEnv(readFileSync(envPath,'utf8')):{},...startup})
 const ai=await import('./vision.mjs')
 const data=process.env.DATA_DIR||join(root,'data')
 mkdirSync(data,{recursive:true})
@@ -78,7 +82,7 @@ function view(u){
     t.reports=rows.map(r=>({...parse(r),id:r.id}))
     return t
   })
-  return {me:publicUser(u),tasks,revision,ready:ai.ready,now:Date.now(),watermark:watermark(),
+  return {me:publicUser(u),tasks,revision,ready:ai.ready,aiStatus:ai.status,now:Date.now(),watermark:watermark(),
     supervisors,regions,stores:hq?stores:stores.filter(s=>mine?s.id===u.index:owners()[s.id]===u.index||ts.some(t=>t.stores.includes(s.id))),
     owners:hq?owners():owners().map(i=>i===u.index&&!mine?i:null),
     items:mine?[]:items.filter(x=>hq||x.state==='启用'),
@@ -99,7 +103,7 @@ async function pump(){
     const url='data:image/jpeg;base64,'+Buffer.from(get('SELECT photo FROM reports WHERE id=?',id).photo).toString('base64')
     r.ai=await ai.grade(t.items.find(x=>x.id===r.item),url)
     r.aiState='done'
-  }catch{r.aiState='error'}
+  }catch(err){r.aiState='error';r.aiError=ai.explain(err)}
   tx(()=>{saveReport(r);if(r.ai)tell('store',r.store,t,r.store,r.item,'AI 初评已完成')})
   active.delete(id);working--;revision=randomUUID();pump()
 }
@@ -110,6 +114,13 @@ for(const row of all('SELECT id,body FROM reports')){
 async function action(route,b,u){
   const admin=()=>check(u.role==='admin')
   if(route==='state')return view(u)
+  if(route==='probe'){
+    admin()
+    const settings=readSettings()
+    const result=await ai.probe(settings)
+    if(result.ok)process.env.WATERMARK=settings.WATERMARK||'on'
+    return result
+  }
   if(route==='poll')return {revision}
   if(route==='read'){run('UPDATE messages SET seen=1 WHERE recipient=? AND id<=?',u.login,b.id);return}
   if(route==='assign'){
@@ -129,7 +140,7 @@ async function action(route,b,u){
     let x=template(b.id)
     if(route==='trial'){check(jpeg(b.photo)&&valid(b.prompt,12000),'请提供测试照片和提示词',400);x.prompt=b.prompt}
     try{return route==='generate'?{prompt:await ai.generate(x)}:await ai.grade(x,b.photo)}
-    catch{check(false,'调用视觉模型失败，请检查服务配置和返回格式',502)}
+    catch(err){check(false,ai.explain(err),502)}
   }
   if(route==='publish'){
     check(u.role==='super')
@@ -156,7 +167,7 @@ async function action(route,b,u){
     check(now<until,'已超过提交期限',409)
     let captured=null
     if(watermark()){
-      try{captured=await ai.photoTime(b.photo)}catch{check(false,'水印识别服务异常，请稍后重试',502)}
+      try{captured=await ai.photoTime(b.photo)}catch(err){check(false,'水印识别失败。'+ai.explain(err),502)}
       check(Number.isFinite(captured)&&captured>=Math.floor(start/60000)*60000&&captured<=now+60000,'未识别到有效的本轮拍摄时间水印，请重新拍摄',400)
     }
     const id=tx(()=>{
@@ -176,7 +187,7 @@ async function action(route,b,u){
     check(!r.review&&r.aiState!=='pending','已经验收或 AI 正在评估',409)
     if(route==='retry'){
       check(ai.ready&&!r.ai,'无法重试',409)
-      r.aiState='pending';saveReport(r);queue(r.id);return
+      r.aiState='pending';delete r.aiError;saveReport(r);queue(r.id);return
     }
     check(integer(b.score,1,10)&&valid(b.comment,1500)&&typeof b.pass==='boolean','评分、评价和验收决定均为必填',400)
     r.review={score:b.score,comment:b.comment,pass:b.pass,by:u.name,at:Date.now()}

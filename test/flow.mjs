@@ -102,3 +102,27 @@ test('本地模型替身验证样图配对、失败重试及初评回传',async 
  }
  await wait('error');await d('retry',{id});assert.equal((await wait('done')).ai.score,9)
 })
+
+test('仅总部可测试视觉连接，鉴权错误不泄漏密钥或服务端响应，正确时间才确认成功',async t=>{
+ let status=401,stamp='NONE'
+ const model=http.createServer(async(req,res)=>{
+   for await(const chunk of req){}
+   res.writeHead(status,{'Content-Type':'application/json'})
+   res.end(JSON.stringify(status===401?{detail:'private-response-text'}:{choices:[{message:{content:stamp}}]}))
+ })
+ model.listen(0,'127.0.0.1');await once(model,'listening');t.after(()=>model.close())
+ const login=await start(t,{AI_URL:'http://127.0.0.1:'+model.address().port,AI_MODEL:'fixture',AI_KEY:'private-test-key',WATERMARK:'on'})
+ const a=await login('admin','admin'),s=await login('store1','store')
+ await s('probe',{},403)
+ const denied=await a('probe')
+ assert.equal(denied.ok,false)
+ assert.match(denied.message,/401/)
+ assert.doesNotMatch(JSON.stringify(denied),/private-/)
+ status=200
+ assert.equal((await a('probe')).ok,false)
+ stamp='2026-12-14 12:01'
+ assert.equal((await a('probe')).ok,true)
+ const v=await s('state')
+ assert.ok(v.watermark)
+ assert.doesNotMatch(JSON.stringify(v),/private-/)
+})

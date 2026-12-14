@@ -58,7 +58,7 @@ function history(r){
  return `<div class="check"><div class="row"><h3>${r.round?'第 '+r.round+' 次整改':'首次提交'}</h3><small>${e(r.by)} · ${fmt(r.at)}</small></div>
  <img class="shot" alt="回传照片" id="shot${r.id}" onclick="if(this.src)enlarge(this)">
  <small>${r.captured?'水印时间 '+fmt(r.captured):'未校验照片水印'} · 点击照片放大</small>
- ${r.ai?gradeView(r.ai):'<p class="sp">'+({pending:'AI 正在评估，稍后重新查看',off:'提交时未配置模型，无 AI 初评分',error:'AI 评估失败，原图已保留'}[r.aiState])+'</p>'}
+ ${r.ai?gradeView(r.ai):'<p class="sp">'+({pending:'AI 正在评估，完成后此页自动更新',off:'提交时未配置模型，无 AI 初评分',error:'AI 评估失败，原图已保留。'+e(r.aiError||'')}[r.aiState])+'</p>'}
  ${role==='super'&&!v&&state.ready&&!r.ai&&r.aiState!=='pending'?'<button onclick="retryAI('+r.id+')">重试 AI</button>':''}
  ${v?`<div class="notice sp ${v.pass?'':'warm'}"><b>督导评分　${v.score} / 10 · ${v.pass?'通过':'不通过'}</b><div class="pre">${e(v.comment)}</div><small>${e(v.by)} · ${fmt(v.at)}</small></div>`:''}</div>`
 }
@@ -70,6 +70,7 @@ function inspect(id,s,item){
  const reviewable=role==='super'&&st==='待验收'
  opened={id,s,item}
  popup(x.name,`<div class="row sp"><small>${storeName(s)} · ${e(t.name)}</small>${tag(st)}</div>
+ ${r?.aiState==='pending'?'<span id="watchGrade"></span>':''}
  ${requirements(x)}
  ${writable?submissionForm(t,r):''}
  ${rs.map(history).join('')}

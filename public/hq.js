@@ -27,16 +27,16 @@ const saved=await api('save',{item:next});items=[saved,...items.filter(x=>x.id!=
 function lab(){
 let x=find(selected)
 $('content').innerHTML=title('AI 调试中心','调试不会产生门店任务，也不会保存试跑历史。','<button onclick="go(1)">返回质检项管理</button>')+`
-<div class="row card" style="padding:14px 20px;margin-bottom:18px"><div class="inline"><b>当前质检项</b><select aria-label="选择质检项" onchange="let id=+this.value;this.value=selected;go(2,id)">${items.map(v=>'<option value="'+v.id+'" '+(v.id===selected?'selected':'')+'>'+e(v.name)+'</option>').join('')}</select></div><span class="chip warm">${state.ready?'视觉模型已配置':'视觉模型未配置'}</span></div>
+<div class="row card" style="padding:14px 20px;margin-bottom:18px"><div class="inline"><b>当前质检项</b><select aria-label="选择质检项" onchange="let id=+this.value;this.value=selected;go(2,id)">${items.map(v=>'<option value="'+v.id+'" '+(v.id===selected?'selected':'')+'>'+e(v.name)+'</option>').join('')}</select></div><div class="inline"><span class="chip warm" id="probeStatus">${e(state.aiStatus)}</span><button onclick="busy(this,testConnection)">测试连接</button></div></div>
 <div class="cols"><div class="card"><div class="row"><h2>评分依据</h2><button class="flat" onclick="if(!dirty)editor(selected);else tell('请先保存提示词')">编辑质检项</button></div>
 <div class="wrap">${x.rules.split('\n').filter(Boolean).map((s,i)=>'<p style="margin-top:7px">'+(i+1)+'. '+e(s)+'</p>').join('')}</div>
 <div class="break"></div><div class="refs">${[false,true].map(b=>{let ref=x.refs.find(r=>r.main&&r.bad===b);return '<div><h3>'+(b?'反例':'正例')+'主参照</h3>'+(ref?'<img alt="参照图" src="'+ref.url+'" onclick="enlarge(this)"><small>'+e(ref.note)+'</small>':'<p class="notice sp">未添加，按已有依据试跑。</p>')+'</div>'}).join('')}</div>
-<div class="break"></div><div class="row"><h2>评分提示词</h2><button class="flat" onclick="generate()">${ic('ai')}生成草稿</button></div>
+<div class="break"></div><div class="row"><h2>评分提示词</h2><button class="flat" onclick="busy(this,generate)">${ic('ai')}生成草稿</button></div>
 <textarea class="sp" id="prompt" aria-label="评分提示词" rows="8" placeholder="生成草稿，或自行填写评分规则" oninput="edited()">${e(x.prompt)}</textarea>
 <div class="row sp"><small id="saveInfo">${x.prompt?'已保存':'尚未配置'}</small><button onclick="savePrompt()">保存提示词</button></div></div>
 <div class="card"><div class="row"><h2>单图试评分</h2><small>不保存试跑历史</small></div><div id="preview"></div>
 <div class="twos"><button onclick="upload(2)">${ic('img')}选择测试照片</button><button onclick="shot='';showShot()">清除照片</button></div>
-<button class="main sp" style="width:100%" onclick="run()">${ic('ai')}开始试评</button><div id="result" aria-live="polite"></div></div></div>`;showShot()}
+<button class="main sp" style="width:100%" onclick="busy(this,run)">${ic('ai')}开始试评</button><div id="result" aria-live="polite"></div></div></div>`;showShot()}
 function edited(){dirty=true;$('saveInfo').textContent='未保存';$('result').innerHTML=''}
 const owned=i=>stores.filter(s=>owners[s.id]===i)
 const storeMatch=(s,q)=>(s.name+s.code).toLowerCase().includes(q.trim().toLowerCase())
@@ -87,6 +87,13 @@ async function commitMove(){let {ids,to}=moveDraft;let updated=owners.slice();id
 await api('assign',{ids,to,before:owners})
 owners=updated;modal.close();marked.clear();incoming.clear();showPeople();showOwned();tell('已将 '+ids.length+' 家门店分配给'+supervisors[to]);moveDraft=null}
 const pages=[['总部工作台','home',dashboard],['质检项管理','list',library],['AI 调试中心','ai',lab],['督导管辖配置','team',territory],['全部任务','chart',()=>taskPage()]]
+async function testConnection(){
+ if(!confirm('重新读取服务端 AI 配置，并发送一张内置合成图测试水印识别。会产生一次模型调用费用。继续吗？'))return
+ const result=await api('probe')
+ await sync()
+ if($('probeStatus'))$('probeStatus').textContent=result.message
+ tell(result.ok?'连接与识图成功，新配置已生效':result.message)
+}
 async function generate(){
  if($('prompt').value.trim()&&!confirm('生成草稿会替换编辑框中的文字，继续吗？'))return
  const x=find(selected),area=$('prompt')
